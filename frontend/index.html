@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Real-time American Sign Language Alphabet Recognition using Deep Learning. Detects ASL letters from webcam using MediaPipe and TensorFlow.">
+    <title>ASL Vision — American Sign Language Recognition</title>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+    <!-- ================================================================== -->
+    <!-- HEADER                                                              -->
+    <!-- ================================================================== -->
+    <header id="app-header">
+        <div class="header-content">
+            <div class="header-left">
+                <div class="logo">
+                    <span class="logo-icon">🤟</span>
+                    <div class="logo-text">
+                        <h1>ASL Vision</h1>
+                        <p class="subtitle">American Sign Language Recognition</p>
+                    </div>
+                </div>
+            </div>
+            <div class="header-right">
+                <div class="status-indicators" id="status-indicators">
+                    <div class="status-item" id="status-model">
+                        <span class="status-dot loading"></span>
+                        <span class="status-label">Model</span>
+                    </div>
+                    <div class="status-item" id="status-mediapipe">
+                        <span class="status-dot loading"></span>
+                        <span class="status-label">MediaPipe</span>
+                    </div>
+                    <div class="status-item" id="status-camera">
+                        <span class="status-dot offline"></span>
+                        <span class="status-label">Camera</span>
+                    </div>
+                    <div class="status-item" id="status-inference">
+                        <span class="status-dot offline"></span>
+                        <span class="status-label">Inference</span>
+                    </div>
+                </div>
+                <button id="theme-toggle" class="btn-icon" title="Toggle theme" aria-label="Toggle dark/light theme">
+                    <span class="theme-icon">🌙</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ================================================================== -->
+    <!-- MAIN CONTENT                                                        -->
+    <!-- ================================================================== -->
+    <main id="main-content">
+
+        <!-- ============================================================== -->
+        <!-- TOP ROW: Camera + Prediction                                    -->
+        <!-- ============================================================== -->
+        <section class="top-row">
+
+            <!-- ---- Camera Panel ---- -->
+            <div class="card camera-panel" id="camera-panel">
+                <div class="card-header">
+                    <h2>📹 Live Camera</h2>
+                    <span class="fps-badge" id="fps-display">— FPS</span>
+                </div>
+                <div class="camera-container" id="camera-container">
+                    <video id="webcam-video" autoplay playsinline muted></video>
+                    <canvas id="landmark-canvas"></canvas>
+                    <div class="camera-placeholder" id="camera-placeholder">
+                        <span class="placeholder-icon">📷</span>
+                        <p>Camera is off</p>
+                        <p class="placeholder-hint">Click "Start Camera" to begin</p>
+                    </div>
+                    <div class="camera-error" id="camera-error" style="display:none;">
+                        <span class="error-icon">⚠️</span>
+                        <p id="camera-error-message">Camera unavailable</p>
+                    </div>
+                </div>
+                <div class="camera-controls">
+                    <div class="hand-status" id="hand-status">
+                        <span class="status-dot offline" id="hand-status-dot"></span>
+                        <span id="hand-status-text">No Hand Detected</span>
+                    </div>
+                    <div class="camera-buttons">
+                        <button id="btn-start-camera" class="btn btn-primary">
+                            <span>▶</span> Start Camera
+                        </button>
+                        <button id="btn-stop-camera" class="btn btn-secondary" disabled>
+                            <span>⏹</span> Stop Camera
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ---- Prediction Panel ---- -->
+            <div class="prediction-column">
+
+                <!-- Current Prediction -->
+                <div class="card prediction-panel" id="prediction-panel">
+                    <div class="card-header">
+                        <h2>🔤 Current Prediction</h2>
+                        <span class="prediction-status-badge" id="prediction-status-badge">Waiting</span>
+                    </div>
+                    <div class="prediction-display">
+                        <div class="predicted-letter" id="predicted-letter">—</div>
+                        <div class="confidence-section">
+                            <div class="confidence-label-row">
+                                <span class="confidence-label">Confidence</span>
+                                <span class="confidence-value" id="confidence-value">0%</span>
+                            </div>
+                            <div class="confidence-bar-track">
+                                <div class="confidence-bar-fill" id="confidence-bar" style="width: 0%"></div>
+                            </div>
+                            <p class="confidence-note">Prediction confidence — not a guarantee of correctness.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Top Predictions -->
+                <div class="card top-predictions-panel" id="top-predictions-panel">
+                    <div class="card-header">
+                        <h2>📊 Top Predictions</h2>
+                    </div>
+                    <div class="top-predictions-list" id="top-predictions-list">
+                        <div class="top-pred-item placeholder-pred">
+                            <span class="top-pred-letter">—</span>
+                            <div class="top-pred-bar-track"><div class="top-pred-bar-fill" style="width:0%"></div></div>
+                            <span class="top-pred-conf">0%</span>
+                        </div>
+                        <div class="top-pred-item placeholder-pred">
+                            <span class="top-pred-letter">—</span>
+                            <div class="top-pred-bar-track"><div class="top-pred-bar-fill" style="width:0%"></div></div>
+                            <span class="top-pred-conf">0%</span>
+                        </div>
+                        <div class="top-pred-item placeholder-pred">
+                            <span class="top-pred-letter">—</span>
+                            <div class="top-pred-bar-track"><div class="top-pred-bar-fill" style="width:0%"></div></div>
+                            <span class="top-pred-conf">0%</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ============================================================== -->
+        <!-- SENTENCE BUILDER                                                -->
+        <!-- ============================================================== -->
+        <section class="card sentence-section" id="sentence-section">
+            <div class="card-header">
+                <h2>✏️ Sentence Builder</h2>
+                <div class="sentence-meta">
+                    <span class="current-letter-badge" id="current-letter-badge">Current: —</span>
+                    <span class="letter-cooldown-indicator" id="cooldown-indicator" style="display:none;">⏳ Cooldown</span>
+                </div>
+            </div>
+            <div class="sentence-display" id="sentence-display">
+                <span class="sentence-text" id="sentence-text"></span>
+                <span class="sentence-cursor">|</span>
+            </div>
+            <p class="sentence-hint" id="sentence-hint">Sign ASL letters to build words. Letters are added when the prediction is stable.</p>
+            <div class="sentence-controls">
+                <button id="btn-add-letter" class="btn btn-primary" disabled>
+                    <span>➕</span> Add Letter
+                </button>
+                <button id="btn-add-space" class="btn btn-secondary">
+                    <span>␣</span> Space
+                </button>
+                <button id="btn-delete" class="btn btn-secondary">
+                    <span>⌫</span> Delete
+                </button>
+                <button id="btn-clear" class="btn btn-danger">
+                    <span>🗑</span> Clear
+                </button>
+            </div>
+        </section>
+
+        <!-- ============================================================== -->
+        <!-- BOTTOM ROW: Model Info + Pipeline                               -->
+        <!-- ============================================================== -->
+        <section class="bottom-row">
+
+            <!-- ---- Model Information ---- -->
+            <div class="card model-info-panel" id="model-info-panel">
+                <div class="card-header">
+                    <h2>🧠 Model Information</h2>
+                </div>
+                <div class="model-info-grid" id="model-info-grid">
+                    <div class="info-item">
+                        <span class="info-label">Model Type</span>
+                        <span class="info-value" id="info-model-type">Feedforward Neural Network</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Framework</span>
+                        <span class="info-value" id="info-framework">TensorFlow / Keras</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Input Features</span>
+                        <span class="info-value" id="info-features">63</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Landmarks</span>
+                        <span class="info-value" id="info-landmarks">21</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Coordinates</span>
+                        <span class="info-value" id="info-coords">x, y, z</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Hidden Layers</span>
+                        <span class="info-value" id="info-layers">128 → 64</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Activation</span>
+                        <span class="info-value" id="info-activation">ReLU</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Output</span>
+                        <span class="info-value" id="info-output">Softmax</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Hands</span>
+                        <span class="info-value" id="info-hands">1</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">Classes</span>
+                        <span class="info-value" id="info-classes">ASL Alphabet</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ---- Pipeline Visualization ---- -->
+            <div class="card pipeline-panel" id="pipeline-panel">
+                <div class="card-header">
+                    <h2>⚡ How It Works</h2>
+                </div>
+                <div class="pipeline-flow" id="pipeline-flow">
+                    <div class="pipeline-stage" data-stage="camera" tabindex="0">
+                        <div class="stage-icon">📹</div>
+                        <div class="stage-label">Webcam</div>
+                    </div>
+                    <div class="pipeline-arrow">→</div>
+                    <div class="pipeline-stage" data-stage="processing" tabindex="0">
+                        <div class="stage-icon">🖼️</div>
+                        <div class="stage-label">Image Processing</div>
+                    </div>
+                    <div class="pipeline-arrow">→</div>
+                    <div class="pipeline-stage" data-stage="mediapipe" tabindex="0">
+                        <div class="stage-icon">✋</div>
+                        <div class="stage-label">MediaPipe</div>
+                    </div>
+                    <div class="pipeline-arrow">→</div>
+                    <div class="pipeline-stage" data-stage="landmarks" tabindex="0">
+                        <div class="stage-icon">📍</div>
+                        <div class="stage-label">21 Landmarks</div>
+                    </div>
+                    <div class="pipeline-arrow">→</div>
+                    <div class="pipeline-stage" data-stage="features" tabindex="0">
+                        <div class="stage-icon">🔢</div>
+                        <div class="stage-label">63 Features</div>
+                    </div>
+                    <div class="pipeline-arrow">→</div>
+                    <div class="pipeline-stage" data-stage="neural-network" tabindex="0">
+                        <div class="stage-icon">🧠</div>
+                        <div class="stage-label">Neural Network</div>
+                    </div>
+                    <div class="pipeline-arrow">→</div>
+                    <div class="pipeline-stage" data-stage="prediction" tabindex="0">
+                        <div class="stage-icon">🔤</div>
+                        <div class="stage-label">ASL Letter</div>
+                    </div>
+                </div>
+                <div class="pipeline-detail" id="pipeline-detail">
+                    <p>Click on any stage above to learn how it works.</p>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ================================================================== -->
+    <!-- FOOTER                                                              -->
+    <!-- ================================================================== -->
+    <footer id="app-footer">
+        <div class="footer-content">
+            <p class="privacy-notice">🔒 Camera frames are processed locally. No data is sent to external servers.</p>
+            <p class="copyright">ASL Vision Dashboard — Internship Project</p>
+        </div>
+    </footer>
+
+    <!-- ================================================================== -->
+    <!-- PIPELINE EXPLANATION MODAL                                          -->
+    <!-- ================================================================== -->
+    <div class="modal-overlay" id="pipeline-modal" style="display:none;">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="modal-title">Stage</h3>
+                <button class="btn-icon modal-close" id="modal-close" aria-label="Close">&times;</button>
+            </div>
+            <div class="modal-body" id="modal-body">
+                <p>Description</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/script.js"></script>
+</body>
+</html>
