@@ -1,8 +1,8 @@
 """
 Configuration constants for the ASL Recognition Dashboard.
 
-This module centralizes all configurable parameters so both the web dashboard
-and the standalone webcam_predict.py can share the same settings.
+Centralizes all configurable parameters for both single-letter (alphabet)
+and dynamic sequence (word) recognition modes.
 """
 
 import os
@@ -11,48 +11,43 @@ import os
 # Paths
 # =============================================================================
 
-# Base directory is the project root (one level above backend/)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-# Model files directory
 MODELS_DIR = os.path.join(BASE_DIR, "models")
 
-# Paths to model artifacts
+# Alphabet (Static Letter) Model Artifacts
 MODEL_PATH = os.path.join(MODELS_DIR, "model.keras")
 LABEL_CLASSES_PATH = os.path.join(MODELS_DIR, "label_classes.npy")
+
+# Word (Dynamic Sequence) Model Artifacts
+WORD_MODEL_PATH = os.path.join(MODELS_DIR, "word_model.tflite")
+WORD_CLASSES_PATH = os.path.join(MODELS_DIR, "word_classes.npy")
+
+# Shared MediaPipe Hand Landmarker
 HAND_LANDMARKER_PATH = os.path.join(MODELS_DIR, "hand_landmarker.task")
 
-# Frontend directory (for static file serving)
+# Frontend directory
 FRONTEND_DIR = os.path.join(BASE_DIR, "frontend")
 
 # =============================================================================
 # MediaPipe Configuration
 # =============================================================================
 
-# Must match training configuration exactly
-NUM_HANDS = 1
-MIN_HAND_DETECTION_CONFIDENCE = 0.5
+NUM_HANDS = 2  # Detect up to 2 hands for dynamic word signs
+MIN_HAND_DETECTION_CONFIDENCE = 0.4
 
-# Number of landmarks per hand (MediaPipe standard)
 NUM_LANDMARKS = 21
-
-# Coordinates per landmark (x, y, z)
 COORDS_PER_LANDMARK = 3
-
-# Total features = 21 landmarks × 3 coordinates
-NUM_FEATURES = NUM_LANDMARKS * COORDS_PER_LANDMARK  # 63
+NUM_FEATURES = NUM_LANDMARKS * COORDS_PER_LANDMARK  # 63 (single hand)
+NUM_TWO_HAND_FEATURES = NUM_FEATURES * 2  # 126 (two hands)
 
 # =============================================================================
 # Prediction Configuration
 # =============================================================================
 
-# Minimum confidence to consider a prediction valid
 CONFIDENCE_THRESHOLD = 0.80
-
-# Number of recent predictions to consider for smoothing
+WORD_CONFIDENCE_THRESHOLD = 0.70
 SMOOTHING_WINDOW = 7
-
-# Number of top predictions to return to the frontend
+WORD_SEQUENCE_LENGTH = 30
 TOP_K_PREDICTIONS = 3
 
 # =============================================================================
@@ -63,23 +58,23 @@ HOST = "127.0.0.1"
 PORT = 8000
 
 # =============================================================================
-# Model Architecture Information (for the dashboard "About" section)
+# Model Architecture Information
 # =============================================================================
 
 MODEL_INFO = {
-    "model_type": "Feedforward Neural Network",
-    "framework": "TensorFlow / Keras",
+    "model_type": "Hybrid Classifier (Dense NN + Conv1D-BiGRU Sequence Model)",
+    "framework": "TensorFlow / Keras & TFLite",
     "input_features": NUM_FEATURES,
+    "sequence_features": 258,
+    "sequence_length": WORD_SEQUENCE_LENGTH,
     "num_landmarks": NUM_LANDMARKS,
     "coordinates": "x, y, z",
     "architecture": [
-        {"layer": "Input", "units": NUM_FEATURES, "activation": None},
-        {"layer": "Dense", "units": 128, "activation": "ReLU"},
-        {"layer": "Dropout", "rate": 0.3, "activation": None},
-        {"layer": "Dense", "units": 64, "activation": "ReLU"},
-        {"layer": "Dropout", "rate": 0.3, "activation": None},
-        {"layer": "Dense", "units": "num_classes", "activation": "Softmax"},
+        {"layer": "Letter Model", "units": "63 -> 128 -> 64 -> 26", "activation": "ReLU / Softmax"},
+        {"layer": "Word Conv1D", "units": 64, "activation": "ReLU"},
+        {"layer": "Word Bi-GRU", "units": "48 x 2 (96)", "activation": "Tanh / Sigmoid"},
+        {"layer": "Word Dense", "units": "48 -> 10 Words", "activation": "ReLU / Softmax"},
     ],
-    "purpose": "ASL Alphabet Recognition",
+    "purpose": "Real-time ASL Alphabet & Word Communication",
     "detection_model": "MediaPipe Hand Landmarker",
 }

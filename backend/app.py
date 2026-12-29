@@ -1,14 +1,9 @@
 """
 FastAPI application for the ASL Recognition Dashboard.
 
-This is the main entry point. It:
-  1. Loads the TF model and MediaPipe detector ONCE at startup.
-  2. Serves the frontend static files (HTML, CSS, JS).
-  3. Provides a WebSocket endpoint for real-time frame processing.
-  4. Provides REST endpoints for status and model information.
-
-Run with:
-    python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
+Supports real-time WebSocket inference for both:
+  - Alphabet Mode ("letter"): single-frame static letter recognition
+  - Word Mode ("word"): 30-frame dynamic sequence word recognition
 """
 
 import base64
@@ -22,13 +17,15 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.config import FRONTEND_DIR, HOST, PORT, CONFIDENCE_THRESHOLD
+from backend.config import (
+    FRONTEND_DIR,
+    HOST,
+    PORT,
+    CONFIDENCE_THRESHOLD,
+    WORD_CONFIDENCE_THRESHOLD,
+)
 from backend.hand_detector import HandDetector
 from backend.predictor import ASLPredictor
-
-# =============================================================================
-# Logging
-# =============================================================================
 
 logging.basicConfig(
     level=logging.INFO,
@@ -36,44 +33,31 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# =============================================================================
-# Initialize ML pipeline ONCE
-# =============================================================================
-
 logger.info("Loading ML pipeline...")
 
 try:
     hand_detector = HandDetector()
-    logger.info("✓ Hand Detector ready")
+    logger.info("Hand Detector ready")
 except Exception as e:
-    logger.error(f"✗ Hand Detector failed: {e}")
+    logger.error(f"Hand Detector failed: {e}")
     hand_detector = None
 
 try:
     predictor = ASLPredictor()
-    logger.info("✓ ASL Predictor ready")
+    logger.info("ASL Predictor ready")
 except Exception as e:
-    logger.error(f"✗ ASL Predictor failed: {e}")
+    logger.error(f"ASL Predictor failed: {e}")
     predictor = None
 
 logger.info("ML pipeline initialization complete.")
 
-# =============================================================================
-# FastAPI Application
-# =============================================================================
-
 app = FastAPI(
     title="ASL Vision Dashboard",
-    description="Real-time American Sign Language Alphabet Recognition",
-    version="1.0.0",
+    description="Real-time American Sign Language Alphabet & Word Recognition",
+    version="2.0.0",
 )
 
-# Serve frontend static files (CSS, JS) under /static
 app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
-
-# =============================================================================
-# FPS Tracker
-# =============================================================================
 
 
 class FPSTracker:
@@ -84,11 +68,9 @@ class FPSTracker:
         self._window_size = window_size
 
     def tick(self) -> float:
-        """Record a frame timestamp and return the current FPS."""
         now = time.time()
         self._timestamps.append(now)
 
-        # Keep only the last N timestamps
         if len(self._timestamps) > self._window_size:
             self._timestamps = self._timestamps[-self._window_size:]
 
@@ -100,11 +82,6 @@ class FPSTracker:
             return 0.0
 
         return round((len(self._timestamps) - 1) / elapsed, 1)
-
-
-# =============================================================================
-# Routes
-# =============================================================================
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -123,14 +100,17 @@ async def serve_index():
 
 @app.get("/api/status")
 async def get_status():
-    """Return the current system status."""
+    """Return the current system status for both letter and word models."""
     return JSONResponse(
         {
             "model_loaded": predictor is not None and predictor.is_ready,
+            "word_model_loaded": predictor is not None and predictor.word_model_ready,
             "mediapipe_ready": hand_detector is not None and hand_detector.is_ready,
             "num_classes": predictor.num_classes if predictor else 0,
             "labels": predictor.labels if predictor else [],
+            "word_labels": predictor.word_labels if predictor else [],
             "confidence_threshold": CONFIDENCE_THRESHOLD,
+            "word_confidence_threshold": WORD_CONFIDENCE_THRESHOLD,
         }
     )
 
@@ -143,30 +123,15 @@ async def get_model_info():
     return JSONResponse(predictor.get_model_info())
 
 
-# =============================================================================
-# WebSocket — Real-time Prediction
-# =============================================================================
-
-
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
-    """
-    WebSocket endpoint for real-time ASL prediction.
-
-    Protocol:
-        Client sends: base64-encoded JPEG image data (string)
-        Server responds: JSON with prediction results
-
-    The client captures webcam frames, encodes them as JPEG, base64-encodes
-    the result, and sends it over the WebSocket. The server decodes the image,
-    runs MediaPipe + TensorFlow inference, and sends back the results.
-    """
+    """WebSocket endpoint for real-time ASL alphabet and word prediction."""
     await ws.accept()
     logger.info("WebSocket client connected.")
 
     fps_tracker = FPSTracker()
+    current_mode = "letter"
 
-    # Check that ML pipeline is available
     if hand_detector is None or predictor is None:
         await ws.send_json(
             {
@@ -179,20 +144,28 @@ async def websocket_endpoint(ws: WebSocket):
 
     try:
         while True:
-            # Receive base64-encoded JPEG frame from the browser
             data = await ws.receive_text()
 
             try:
-                # Parse the incoming message
                 message = json.loads(data)
-                frame_data = message.get("frame", "")
 
-                # Strip the data URL prefix if present
-                # e.g., "data:image/jpeg;base64,/9j/4AAQ..."
+                # Reset buffers if the user switches between letter and word mode
+                if message.get("action") == "clear":
+                    predictor.clear_history()
+                    continue
+
+                mode = message.get("mode", "letter")
+                if mode != current_mode:
+                    predictor.clear_history()
+                    current_mode = mode
+
+                frame_data = message.get("frame", "")
+                if not frame_data:
+                    continue
+
                 if "," in frame_data:
                     frame_data = frame_data.split(",", 1)[1]
 
-                # Decode base64 → bytes → numpy array → OpenCV image
                 img_bytes = base64.b64decode(frame_data)
                 img_array = np.frombuffer(img_bytes, dtype=np.uint8)
                 frame_bgr = cv2.imdecode(img_array, cv2.IMREAD_COLOR)
@@ -206,20 +179,15 @@ async def websocket_endpoint(ws: WebSocket):
                     )
                     continue
 
-                # Convert BGR → RGB (MediaPipe expects RGB)
                 frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
-
-                # --- MediaPipe Hand Detection ---
                 detection_result = hand_detector.detect(frame_rgb)
-
-                # Update FPS
                 fps = fps_tracker.tick()
 
                 if not detection_result["hand_detected"]:
-                    # No hand detected — do NOT send zero features to the model
                     await ws.send_json(
                         {
                             "hand_detected": False,
+                            "mode": mode,
                             "letter": "",
                             "confidence": 0,
                             "smoothed_letter": "",
@@ -227,18 +195,23 @@ async def websocket_endpoint(ws: WebSocket):
                             "is_confident": False,
                             "landmarks": None,
                             "top_predictions": [],
+                            "buffer_progress": 0,
                             "fps": fps,
                         }
                     )
                     continue
 
-                # --- TensorFlow Prediction ---
-                pred_result = predictor.predict(detection_result["features"])
+                if mode == "word":
+                    pred_result = predictor.predict_word(
+                        detection_result["two_hand_features"]
+                    )
+                else:
+                    pred_result = predictor.predict(detection_result["features"])
 
-                # Send results back to the browser
                 await ws.send_json(
                     {
                         "hand_detected": True,
+                        "mode": mode,
                         "letter": pred_result["letter"],
                         "confidence": pred_result["confidence"],
                         "smoothed_letter": pred_result["smoothed_letter"],
@@ -246,6 +219,7 @@ async def websocket_endpoint(ws: WebSocket):
                         "is_confident": pred_result["is_confident"],
                         "landmarks": detection_result["landmarks"],
                         "top_predictions": pred_result["top_predictions"],
+                        "buffer_progress": pred_result.get("buffer_progress", 100),
                         "fps": fps,
                     }
                 )
@@ -265,15 +239,10 @@ async def websocket_endpoint(ws: WebSocket):
 
     except WebSocketDisconnect:
         logger.info("WebSocket client disconnected.")
-        # Clear prediction history when client disconnects
         predictor.clear_history()
     except Exception as e:
         logger.error(f"WebSocket error: {e}")
 
-
-# =============================================================================
-# Main (for direct execution: python backend/app.py)
-# =============================================================================
 
 if __name__ == "__main__":
     import uvicorn
