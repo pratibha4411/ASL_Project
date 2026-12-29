@@ -3,7 +3,7 @@ ASL Predictor module.
 
 Supports both:
   1. Static Alphabet Recognition (model.keras on 63 features)
-  2. Dynamic Word Sequence Recognition (word_model.tflite on 30x258 features)
+  2. Dynamic Word Sequence Recognition (word_model.keras on 30x258 features)
 """
 
 import logging
@@ -38,13 +38,9 @@ class ASLPredictor:
         self._labels = None
         self._num_classes = 0
 
-        # Word sequence model (TFLite)
         self._word_interpreter = None
-        self._word_input_details = None
-        self._word_output_details = None
         self._word_labels = None
 
-        # Rolling windows
         self._history = deque(maxlen=SMOOTHING_WINDOW)
         self._word_frame_buffer = deque(maxlen=WORD_SEQUENCE_LENGTH)
         self._word_history = deque(maxlen=5)
@@ -73,7 +69,7 @@ class ASLPredictor:
             raise
 
     def _load_word_model(self):
-      """Load the Keras word sequence model and word labels."""
+        """Load the Keras word sequence model and word labels."""
         try:
             self._word_interpreter = tf.keras.models.load_model(WORD_MODEL_PATH)
             self._word_labels = np.load(WORD_CLASSES_PATH, allow_pickle=True)
@@ -83,8 +79,6 @@ class ASLPredictor:
         except Exception as e:
             logger.warning(f"Word sequence model not loaded: {e}")
             self._word_interpreter = None
-
-
     @property
     def is_ready(self) -> bool:
         return self._model is not None and self._labels is not None
@@ -139,11 +133,7 @@ class ASLPredictor:
         }
 
     def _extract_rich_features(self, seq_126: np.ndarray) -> np.ndarray:
-        """
-        Convert a (30, 126) landmark sequence into (1, 30, 258) features:
-        wrist-centered finger shape (126) + hand velocity (126) + wrist position (6).
-        Matches training preprocessing exactly.
-        """
+        """Convert (30, 126) landmarks into (1, 30, 258) features."""
         T = seq_126.shape[0]
         velocity = np.zeros_like(seq_126)
         velocity[1:] = seq_126[1:] - seq_126[:-1]
@@ -164,11 +154,8 @@ class ASLPredictor:
         combined = np.concatenate([shape, velocity * 5.0, wrists], axis=-1)
         return np.expand_dims(combined, axis=0).astype(np.float32)
 
-        def predict_word(self, two_hand_features: np.ndarray) -> dict:
-        """
-        Append one frame of (126,) landmarks to the 30-frame buffer and run
-        Keras sequence inference once 30 frames have been collected.
-        """
+    def predict_word(self, two_hand_features: np.ndarray) -> dict:
+        """Append one frame to the 30-frame buffer and predict word."""
         if not self.word_model_ready:
             return {
                 "letter": "",
@@ -225,7 +212,6 @@ class ASLPredictor:
             "top_predictions": top_predictions,
             "buffer_progress": 100,
         }
-
 
     def _get_smoothed_prediction(self, history_deque):
         """Temporal smoothing via rolling window mode."""
