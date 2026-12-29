@@ -104,25 +104,37 @@
             <div class="prediction-column">
 
                 <!-- Current Prediction -->
+                                
                 <div class="card prediction-panel" id="prediction-panel">
                     <div class="card-header">
                         <h2>🔤 Current Prediction</h2>
-                        <span class="prediction-status-badge" id="prediction-status-badge">Waiting</span>
+                        <div class="mode-toggle-group" role="group" aria-label="Recognition Mode">
+                            <button type="button" class="mode-btn active" id="btn-mode-letter" data-mode="letter">🔤 Letter Mode</button>
+                            <button type="button" class="mode-btn" id="btn-mode-word" data-mode="word">🙌 Word Mode</button>
+                        </div>
                     </div>
+
+                    <div id="word-vocabulary-banner" class="vocab-banner" style="display:none;">
+                        <span class="vocab-title">Trained Words:</span>
+                        <span id="word-vocab-list">BAD, COMPUTER, DRINK, GO, GOOD, HELP, NO, NOW, WAIT, WHO</span>
+                    </div>
+
                     <div class="prediction-display">
                         <div class="predicted-letter" id="predicted-letter">—</div>
                         <div class="confidence-section">
                             <div class="confidence-label-row">
-                                <span class="confidence-label">Confidence</span>
+                                <span class="confidence-label" id="confidence-label-text">Confidence</span>
+                                <span class="prediction-status-badge" id="prediction-status-badge">Waiting</span>
                                 <span class="confidence-value" id="confidence-value">0%</span>
                             </div>
                             <div class="confidence-bar-track">
                                 <div class="confidence-bar-fill" id="confidence-bar" style="width: 0%"></div>
                             </div>
-                            <p class="confidence-note">Prediction confidence — not a guarantee of correctness.</p>
+                            <p class="confidence-note" id="mode-helper-note">Letter Mode: Hold a single ASL alphabet gesture steady.</p>
                         </div>
                     </div>
                 </div>
+
 
                 <!-- Top Predictions -->
                 <div class="card top-predictions-panel" id="top-predictions-panel">
@@ -185,103 +197,45 @@
         <!-- ============================================================== -->
         <!-- BOTTOM ROW: Model Info + Pipeline                               -->
         <!-- ============================================================== -->
-        <section class="bottom-row">
-
-            <!-- ---- Model Information ---- -->
-            <div class="card model-info-panel" id="model-info-panel">
-                <div class="card-header">
-                    <h2>🧠 Model Information</h2>
-                </div>
-                <div class="model-info-grid" id="model-info-grid">
-                    <div class="info-item">
-                        <span class="info-label">Model Type</span>
-                        <span class="info-value" id="info-model-type">Feedforward Neural Network</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="info-label">Framework</span>
-                        <span class="info-value" id="info-framework">TensorFlow / Keras</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="info-label">Input Features</span>
-                        <span class="info-value" id="info-features">63</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="info-label">Landmarks</span>
-                        <span class="info-value" id="info-landmarks">21</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="info-label">Coordinates</span>
-                        <span class="info-value" id="info-coords">x, y, z</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="info-label">Hidden Layers</span>
-                        <span class="info-value" id="info-layers">128 → 64</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="info-label">Activation</span>
-                        <span class="info-value" id="info-activation">ReLU</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="info-label">Output</span>
-                        <span class="info-value" id="info-output">Softmax</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="info-label">Hands</span>
-                        <span class="info-value" id="info-hands">1</span>
-                    </div>
-                    <div class="info-item">
-                        <span class="info-label">Classes</span>
-                        <span class="info-value" id="info-classes">ASL Alphabet</span>
-                    </div>
+                <!-- SENTENCE BUILDER -->
+        <section class="card sentence-section" id="sentence-section">
+            <div class="card-header">
+                <h2>✏️ Sentence Builder &amp; Speech</h2>
+                <div class="sentence-meta">
+                    <span class="current-letter-badge" id="current-letter-badge">Current: —</span>
+                    <span class="letter-cooldown-indicator" id="cooldown-indicator" style="display:none;">⏳ Cooldown</span>
                 </div>
             </div>
 
-            <!-- ---- Pipeline Visualization ---- -->
-            <div class="card pipeline-panel" id="pipeline-panel">
-                <div class="card-header">
-                    <h2>⚡ How It Works</h2>
-                </div>
-                <div class="pipeline-flow" id="pipeline-flow">
-                    <div class="pipeline-stage" data-stage="camera" tabindex="0">
-                        <div class="stage-icon">📹</div>
-                        <div class="stage-label">Webcam</div>
-                    </div>
-                    <div class="pipeline-arrow">→</div>
-                    <div class="pipeline-stage" data-stage="processing" tabindex="0">
-                        <div class="stage-icon">🖼️</div>
-                        <div class="stage-label">Image Processing</div>
-                    </div>
-                    <div class="pipeline-arrow">→</div>
-                    <div class="pipeline-stage" data-stage="mediapipe" tabindex="0">
-                        <div class="stage-icon">✋</div>
-                        <div class="stage-label">MediaPipe</div>
-                    </div>
-                    <div class="pipeline-arrow">→</div>
-                    <div class="pipeline-stage" data-stage="landmarks" tabindex="0">
-                        <div class="stage-icon">📍</div>
-                        <div class="stage-label">21 Landmarks</div>
-                    </div>
-                    <div class="pipeline-arrow">→</div>
-                    <div class="pipeline-stage" data-stage="features" tabindex="0">
-                        <div class="stage-icon">🔢</div>
-                        <div class="stage-label">63 Features</div>
-                    </div>
-                    <div class="pipeline-arrow">→</div>
-                    <div class="pipeline-stage" data-stage="neural-network" tabindex="0">
-                        <div class="stage-icon">🧠</div>
-                        <div class="stage-label">Neural Network</div>
-                    </div>
-                    <div class="pipeline-arrow">→</div>
-                    <div class="pipeline-stage" data-stage="prediction" tabindex="0">
-                        <div class="stage-icon">🔤</div>
-                        <div class="stage-label">ASL Letter</div>
-                    </div>
-                </div>
-                <div class="pipeline-detail" id="pipeline-detail">
-                    <p>Click on any stage above to learn how it works.</p>
-                </div>
+            <div class="autocomplete-bar" id="autocomplete-bar">
+                <span class="autocomplete-label">Suggestions:</span>
+                <div class="autocomplete-chips" id="autocomplete-chips"></div>
+            </div>
+
+            <div class="sentence-display" id="sentence-display">
+                <span class="sentence-text" id="sentence-text"></span>
+                <span class="sentence-cursor">|</span>
+            </div>
+            <p class="sentence-hint" id="sentence-hint">Combine signed words and fingerspelled letters, tap suggestions, then click Speak Sentence.</p>
+            <div class="sentence-controls">
+                <button id="btn-add-letter" class="btn btn-primary" disabled>
+                    <span>➕</span> <span id="btn-add-label">Add Letter</span>
+                </button>
+                <button id="btn-speak" class="btn btn-success">
+                    <span>🔊</span> Speak Sentence
+                </button>
+                <button id="btn-add-space" class="btn btn-secondary">
+                    <span>␣</span> Space
+                </button>
+                <button id="btn-delete" class="btn btn-secondary">
+                    <span>⌫</span> Delete
+                </button>
+                <button id="btn-clear" class="btn btn-danger">
+                    <span>🗑</span> Clear
+                </button>
             </div>
         </section>
+
     </main>
 
     <!-- ================================================================== -->
