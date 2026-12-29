@@ -19,7 +19,8 @@ MODEL_PATH = os.path.join(MODELS_DIR, "model.keras")
 LABEL_CLASSES_PATH = os.path.join(MODELS_DIR, "label_classes.npy")
 
 # Word (Dynamic Sequence) Model Artifacts
-WORD_MODEL_PATH = os.path.join(MODELS_DIR, "word_model.tflite")
+WORD_MODEL_PATH = os.path.join(MODELS_DIR, "word_model.keras")
+
 WORD_CLASSES_PATH = os.path.join(MODELS_DIR, "word_classes.npy")
 
 # Shared MediaPipe Hand Landmarker

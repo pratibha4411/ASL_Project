@@ -73,19 +73,17 @@ class ASLPredictor:
             raise
 
     def _load_word_model(self):
-        """Load the TFLite word sequence model and word labels."""
+      """Load the Keras word sequence model and word labels."""
         try:
-            self._word_interpreter = tf.lite.Interpreter(model_path=WORD_MODEL_PATH)
-            self._word_interpreter.allocate_tensors()
-            self._word_input_details = self._word_interpreter.get_input_details()
-            self._word_output_details = self._word_interpreter.get_output_details()
+            self._word_interpreter = tf.keras.models.load_model(WORD_MODEL_PATH)
             self._word_labels = np.load(WORD_CLASSES_PATH, allow_pickle=True)
             logger.info(
-                f"Word TFLite model loaded ({len(self._word_labels)} words) from {WORD_MODEL_PATH}"
+                f"Word Keras model loaded ({len(self._word_labels)} words) from {WORD_MODEL_PATH}"
             )
         except Exception as e:
             logger.warning(f"Word sequence model not loaded: {e}")
             self._word_interpreter = None
+
 
     @property
     def is_ready(self) -> bool:
@@ -166,10 +164,10 @@ class ASLPredictor:
         combined = np.concatenate([shape, velocity * 5.0, wrists], axis=-1)
         return np.expand_dims(combined, axis=0).astype(np.float32)
 
-    def predict_word(self, two_hand_features: np.ndarray) -> dict:
+        def predict_word(self, two_hand_features: np.ndarray) -> dict:
         """
         Append one frame of (126,) landmarks to the 30-frame buffer and run
-        TFLite sequence inference once 30 frames have been collected.
+        Keras sequence inference once 30 frames have been collected.
         """
         if not self.word_model_ready:
             return {
@@ -199,14 +197,7 @@ class ASLPredictor:
 
         seq_array = np.array(self._word_frame_buffer, dtype=np.float32)
         input_tensor = self._extract_rich_features(seq_array)
-
-        self._word_interpreter.set_tensor(
-            self._word_input_details[0]["index"], input_tensor
-        )
-        self._word_interpreter.invoke()
-        probs = self._word_interpreter.get_tensor(
-            self._word_output_details[0]["index"]
-        )[0]
+        probs = self._word_interpreter.predict(input_tensor, verbose=0)[0]
 
         predicted_index = int(np.argmax(probs))
         confidence = float(probs[predicted_index])
@@ -234,6 +225,7 @@ class ASLPredictor:
             "top_predictions": top_predictions,
             "buffer_progress": 100,
         }
+
 
     def _get_smoothed_prediction(self, history_deque):
         """Temporal smoothing via rolling window mode."""
